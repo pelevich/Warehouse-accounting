@@ -5,15 +5,16 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:local="clr-namespace:App"
     xmlns:views="clr-namespace:App.Views"
-    Title="App"
-    Shell.NavBarIsVisible="False">
+    Title="Складской учёт"
+    FlyoutBehavior="Disabled">
 
     <ShellContent
         Title="Начало работы"
         Route="WelcomePage"
         ContentTemplate="{DataTemplate views:WelcomePage}" />
-    
+
     <ShellContent
+        Title="Склад"
         ContentTemplate="{DataTemplate views:WarehousePage}"
         Route="WarehousePage" />
 
@@ -23,7 +24,7 @@
         Route="SalePage" />
 
     <ShellContent
-        Title="Продажа"
+        Title="История"
         ContentTemplate="{DataTemplate views:HistoryPage}"
         Route="HistoryPage" />
 

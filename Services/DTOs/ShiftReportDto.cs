@@ -20,4 +20,14 @@ public sealed record ShiftReportDto
     public decimal TotalRevenue { get; init; }
     public decimal CashRevenue { get; init; }
     public decimal CardRevenue { get; init; }
+
+    public int DonationCount { get; init; }
+    public decimal TotalDonations { get; init; }
+    public decimal CashDonations { get; init; }
+    public decimal CardDonations { get; init; }
+
+    // Общие поступления включают выручку от товаров и пожертвования.
+    public decimal TotalCollected => TotalRevenue + TotalDonations;
+    public decimal CashCollected => CashRevenue + CashDonations;
+    public decimal CardCollected => CardRevenue + CardDonations;
 }

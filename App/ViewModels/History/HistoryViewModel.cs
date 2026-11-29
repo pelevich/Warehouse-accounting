@@ -14,6 +14,7 @@ public partial class HistoryViewModel : ObservableObject
     private readonly ShiftHistoryView _shiftsHistory;
     private readonly EmployeesView _employeesView;
     private int _currentTab = -1;
+    private bool _isManagingShift;
 
     public ISessionService Session { get; }
 
@@ -102,13 +103,54 @@ public partial class HistoryViewModel : ObservableObject
     [RelayCommand]
     private async Task GoShiftAsync()
     {
-        var services = Application.Current?.Handler?.MauiContext?.Services;
-        if (services == null) return;
+        //var services = Application.Current?.Handler?.MauiContext?.Services;
+        //if (services == null) return;
 
-        var popup = services.GetRequiredService<ManageShiftPopup>();
+        //var popup = services.GetRequiredService<ManageShiftPopup>();
 
-        await popup.InitializeAsync();
+        //await popup.InitializeAsync();
 
-        await Shell.Current.ShowPopupAsync(popup);
+        //await Shell.Current.ShowPopupAsync(popup);
+
+        if (_isManagingShift)
+            return;
+
+        _isManagingShift = true;
+
+        try
+        {
+            var shell = Shell.Current;
+            if (shell is null)
+                return;
+
+            // Администратор не открывает кассовую сверку:
+            // у него нет собственной смены. Сразу завершаем сессию
+            // и возвращаем приложение на экран авторизации.
+            if (Session.IsAdmin)
+            {
+                Session.SignOut();
+                await shell.GoToAsync("//WelcomePage", animate: false);
+
+                // WelcomePage может уже существовать в Shell, поэтому
+                // обновляем её данные после возврата на экран авторизации.
+                if (shell.CurrentPage?.BindingContext is WelcomeViewModel welcomeViewModel)
+                    await welcomeViewModel.InitializeAsync();
+
+                return;
+            }
+
+            // Для кассира сохраняется прежний сценарий закрытия смены.
+            var services = Application.Current?.Handler?.MauiContext?.Services;
+            if (services is null)
+                return;
+
+            var popup = services.GetRequiredService<ManageShiftPopup>();
+            await popup.InitializeAsync();
+            await shell.ShowPopupAsync(popup);
+        }
+        finally
+        {
+            _isManagingShift = false;
+        }
     }
 }

@@ -110,6 +110,7 @@ public sealed class WorkShiftService : IWorkShiftService
 
         var sales = shift.Sales.ToArray();
         var receipts = shift.Receipts.ToArray();
+        //var donations = shift.Donations.ToArray();
 
         // ФИО актуально на момент запроса: snapshot в выбранной модели отсутствует.
         var employee = shift.Employee;
@@ -141,7 +142,9 @@ public sealed class WorkShiftService : IWorkShiftService
             CashRevenue = sales.Where(s => s.PaymentType == CashPayment)
                 .Sum(s => s.TotalPrice),
             CardRevenue = sales.Where(s => s.PaymentType == CardPayment)
-                .Sum(s => s.TotalPrice)
+                .Sum(s => s.TotalPrice),
+
+            //TotalDonations = donations.Sum(d => d.Amount),
         };
     }
 }

@@ -3,7 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="App.Views.HistoryPage"
              BackgroundColor="#1F1F1F"
-             Title="История">
+             Title="История"
+             Shell.NavBarIsVisible="False">
     <ContentPage.Resources>
         <ResourceDictionary>
             <Style x:Key="HistoryTabBorder" TargetType="Border">
