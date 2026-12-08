@@ -155,7 +155,11 @@ namespace Infrastructure.Data
 
                 entity.HasIndex(e => e.WorkShiftId);
 
+                entity.Property(e => e.DonationAmount)
+                      .HasDefaultValue(0m);
+
                 entity.Ignore(e => e.TotalPrice);
+                entity.Ignore(e => e.TotalWithDonation);
 
                 entity.HasMany(e => e.Items)
                       .WithOne(i => i.Sale)
@@ -166,6 +170,12 @@ namespace Infrastructure.Data
             modelBuilder.Entity<SaleItem>(entity =>
             {
                 entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.UnitPrice)
+                      .HasDefaultValue(0m);
+
+                entity.Ignore(e => e.EffectiveUnitPrice);
+                entity.Ignore(e => e.FullPrice);
 
                 entity.HasOne(e => e.Product)
                       .WithMany()

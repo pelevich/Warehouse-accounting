@@ -46,6 +46,7 @@ public sealed class HistoryService : IHistoryService
                 EmployeeName = GetEmployeeName(s.WorkShift?.Employee),
                 TotalUnits = s.Items?.Sum(i => i.Quantity) ?? 0,
                 TotalAmount = Convert.ToDecimal(s.TotalPrice),
+                DonationAmount = s.DonationAmount,
                 PaymentType = s.PaymentType ?? "",
                 // В модели Sale нет признака черновика/проведения.
                 // Сохраняем действующее поведение истории: сохранённые продажи считаются проведёнными.
@@ -56,10 +57,8 @@ public sealed class HistoryService : IHistoryService
                         ProductName = i.Product?.Name ?? "Неизвестный товар",
                         Barcode = i.Product?.Barcode ?? "",
                         Quantity = i.Quantity,
-                        UnitPrice = i.Product?.Price,
-                        LineAmount = i.Product is null
-                            ? null
-                            : i.Product.Price * i.Quantity
+                        UnitPrice = i.EffectiveUnitPrice,
+                        LineAmount = i.FullPrice
                     })
                     .ToArray()
                     ?? Array.Empty<HistoryLineDto>()

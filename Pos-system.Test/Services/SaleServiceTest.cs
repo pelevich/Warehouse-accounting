@@ -1,5 +1,6 @@
 ﻿using Domain.Entities;
 using Moq;
+using Services.DTO;
 using Services.Interfaces.repository;
 using Services.Interfaces.service;
 using Services.service;
@@ -116,6 +117,183 @@ namespace Pos_system.Test.Services
 
             Assert.NotNull(captured);
             Assert.Equal(3, captured.Quantity);
+            Assert.Equal(100m, captured.UnitPrice);
+        }
+
+        [Fact]
+        public async Task CompleteSaleAsync_SavesHistoricalUnitPriceAndDonation()
+        {
+            SetupTransaction();
+
+            var barcode = "4607176800081";
+            var product = new Product
+            {
+                Id = Guid.NewGuid(),
+                Name = "Свеча большая",
+                Description = "Свеча из воска",
+                Barcode = barcode,
+                Price = 120m
+            };
+
+            var inventoryItem = new InventoryItem
+            {
+                Id = Guid.NewGuid(),
+                Product = product,
+                ProductId = product.Id,
+                Quantity = 10
+            };
+
+            Sale? capturedSale = null;
+            SaleItem? capturedItem = null;
+
+            _productRepoMock
+                .Setup(x => x.GetByBarcodeAsync(barcode, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(product);
+            _inventoryItemRepoMock
+                .Setup(x => x.GetByProductIdAsync(product.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(inventoryItem);
+            _saleRepoMock
+                .Setup(x => x.AddAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()))
+                .Callback<Sale, CancellationToken>((sale, _) => capturedSale = sale)
+                .ReturnsAsync((Sale sale, CancellationToken _) => sale);
+            _saleItemRepoMock
+                .Setup(x => x.AddAsync(It.IsAny<SaleItem>(), It.IsAny<CancellationToken>()))
+                .Callback<SaleItem, CancellationToken>((item, _) => capturedItem = item)
+                .ReturnsAsync((SaleItem item, CancellationToken _) => item);
+
+            var saleId = Guid.NewGuid();
+            await _saleService.CompleteSaleAsync(
+                saleId,
+                "Наличный способ",
+                new[] { (barcode, 2) },
+                donationAmount: 60m,
+                ct: default);
+
+            Assert.NotNull(capturedSale);
+            Assert.NotNull(capturedItem);
+            Assert.Equal(60m, capturedSale.DonationAmount);
+            Assert.Equal(120m, capturedItem.UnitPrice);
+
+            // Даже если цена в каталоге изменилась позже, цена проданной позиции остаётся прежней.
+            product.Price = 300m;
+            capturedItem.Product = product;
+            capturedSale.Items = new List<SaleItem> { capturedItem };
+
+            Assert.Equal(120m, capturedItem.EffectiveUnitPrice);
+            Assert.Equal(240m, capturedItem.FullPrice);
+            Assert.Equal(240m, capturedSale.TotalPrice);
+            Assert.Equal(300m, capturedSale.TotalWithDonation);
+        }
+
+        [Fact]
+        public async Task CompleteSaleAsync_StandaloneDonationWithoutItems_Succeeds()
+        {
+            SetupTransaction();
+
+            Sale? capturedSale = null;
+            _saleRepoMock
+                .Setup(x => x.AddAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()))
+                .Callback<Sale, CancellationToken>((sale, _) => capturedSale = sale)
+                .ReturnsAsync((Sale sale, CancellationToken _) => sale);
+
+            var saleId = Guid.NewGuid();
+            await _saleService.CompleteSaleAsync(
+                saleId,
+                "Наличный способ",
+                Array.Empty<(string Barcode, int Quantity)>(),
+                donationAmount: 250m,
+                ct: default);
+
+            Assert.NotNull(capturedSale);
+            Assert.Equal(250m, capturedSale.DonationAmount);
+            Assert.Equal(0m, capturedSale.TotalPrice);
+            Assert.Equal(250m, capturedSale.TotalWithDonation);
+        }
+
+        [Fact]
+        public async Task HistoryService_And_WorkShiftService_UsePriceAtSaleMomentAndIncludeDonations()
+        {
+            var product = new Product
+            {
+                Id = Guid.NewGuid(),
+                Name = "Свеча",
+                Barcode = "4607176800081",
+                Price = 500m // Цена в каталоге уже изменилась (была 150)
+            };
+
+            var sale = new Sale
+            {
+                Id = Guid.NewGuid(),
+                PaymentType = "Наличный способ",
+                SoldAt = DateTime.UtcNow,
+                DonationAmount = 70m,
+                Items = new List<SaleItem>
+                {
+                    new SaleItem
+                    {
+                        Id = Guid.NewGuid(),
+                        ProductId = product.Id,
+                        Product = product,
+                        Quantity = 2,
+                        UnitPrice = 150m // Цена на момент продажи
+                    }
+                }
+            };
+
+            _saleRepoMock
+                .Setup(x => x.GetAllAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new[] { sale });
+
+            var historyService = new HistoryService(_unitOfWorkMock.Object);
+            var history = await historyService.GetHistoryAsync(HistoryKind.Sales);
+
+            Assert.Single(history);
+            var record = history[0];
+            Assert.Equal(300m, record.TotalAmount);
+            Assert.Equal(70m, record.DonationAmount);
+            Assert.Single(record.Lines);
+            Assert.Equal(150m, record.Lines[0].UnitPrice);
+            Assert.Equal(300m, record.Lines[0].LineAmount);
+
+            var shiftId = Guid.NewGuid();
+            var employee = new Employee
+            {
+                Id = Guid.NewGuid(),
+                FirstName = "Иван",
+                LastName = "Иванов",
+                MiddleName = "Иванович",
+                IsActive = true
+            };
+            var shift = new WorkShift
+            {
+                Id = shiftId,
+                EmployeeId = employee.Id,
+                Employee = employee,
+                OpenedAt = DateTime.UtcNow.AddHours(-2),
+                Sales = new List<Sale> { sale },
+                Receipts = new List<Receipt>()
+            };
+
+            var workShiftRepoMock = new Mock<IWorkShiftRepository>();
+            workShiftRepoMock
+                .Setup(x => x.GetForReportAsync(shiftId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(shift);
+            _unitOfWorkMock
+                .SetupGet(x => x.WorkShiftRepository)
+                .Returns(workShiftRepoMock.Object);
+
+            var workShiftService = new WorkShiftService(
+                _unitOfWorkMock.Object,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<WorkShiftService>.Instance);
+
+            var report = await workShiftService.GetShiftReportAsync(shiftId);
+            Assert.Equal(300m, report.TotalRevenue);
+            Assert.Equal(300m, report.CashRevenue);
+            Assert.Equal(1, report.DonationCount);
+            Assert.Equal(70m, report.TotalDonations);
+            Assert.Equal(70m, report.CashDonations);
+            Assert.Equal(370m, report.TotalCollected);
+            Assert.Equal(370m, report.CashCollected);
         }
 
         [Fact]
@@ -579,10 +757,16 @@ namespace Pos_system.Test.Services
             _saleItemRepoMock
                 .Setup(x => x.GetByIdAsync(saleItem.Id))
                 .ReturnsAsync(saleItem);
+            _inventoryItemRepoMock
+                .Setup(x => x.GetByProductIdAsync(product.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(inventoryItem);
+            _inventoryItemRepoMock
+                .Setup(x => x.GetByProductIdAsync(product.Id))
+                .ReturnsAsync(inventoryItem);
 
             await _saleService.UpdateQuantityAsync(saleItem.Id, 5, default);
 
-            Assert.Equal(saleItem.Quantity, 5);
+            Assert.Equal(5, saleItem.Quantity);
         }
 
         [Fact]

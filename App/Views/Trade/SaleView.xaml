@@ -77,23 +77,52 @@
                 </CollectionView>
             </Border>
 
-            <HorizontalStackLayout Grid.Row="3" Spacing="8">
-                <Label Text="Итого:" 
-                       FontAttributes="Bold" 
-                       VerticalOptions="Center"/>
-                <Label Text="{Binding TotalAmount, StringFormat='{0:N2}'}"
-                       FontAttributes="Bold" 
-                       FontSize="20"/>
-            </HorizontalStackLayout>
+            <Grid Grid.Row="3" ColumnDefinitions="Auto,*" ColumnSpacing="18">
+                <HorizontalStackLayout Grid.Column="0" Spacing="8" VerticalOptions="Center">
+                    <Label Text="Сумма чека:"
+                           FontAttributes="Bold"
+                           VerticalOptions="Center"/>
+                    <Label Text="{Binding TotalAmount, StringFormat='{0:N2}'}"
+                           FontAttributes="Bold"
+                           FontSize="20"
+                           VerticalOptions="Center"/>
+                </HorizontalStackLayout>
+
+                <HorizontalStackLayout Grid.Column="1"
+                                       Spacing="8"
+                                       HorizontalOptions="End"
+                                       VerticalOptions="Center"
+                                       IsVisible="{Binding HasDonation}">
+                    <Label Text="К оплате:"
+                           FontAttributes="Bold"
+                           VerticalOptions="Center"/>
+                    <Label Text="{Binding TotalPayable, StringFormat='{0:N2}'}"
+                           FontAttributes="Bold"
+                           FontSize="20"
+                           TextColor="#D4C3FF"
+                           VerticalOptions="Center"/>
+                </HorizontalStackLayout>
+            </Grid>
+
+            <!-- Пожертвование на любую сумму -->
+            <VerticalStackLayout Grid.Row="4" Spacing="5">
+                <Label Text="Пожертвование" />
+                <Entry Keyboard="Numeric"
+                       Placeholder="Сумма пожертвования (необязательно)"
+                       Text="{Binding DonationAmountText, Mode=TwoWay}"
+                       ClearButtonVisibility="WhileEditing" />
+                <Label Text="{Binding DonationError}"
+                       IsVisible="{Binding HasDonationError}"
+                       TextColor="#E58B8B"
+                       FontSize="12"
+                       LineBreakMode="WordWrap" />
+            </VerticalStackLayout>
 
             <!-- Сумма, полученная от покупателя: только для наличных -->
-            <Label Grid.Row="4"
-                   Text="Оплачено"
-                   IsVisible="{Binding IsCashPayment}" />
-
             <VerticalStackLayout Grid.Row="5"
                                  Spacing="5"
                                  IsVisible="{Binding IsCashPayment}">
+                <Label Text="Оплачено" />
                 <Entry Keyboard="Numeric"
                        Placeholder="Сумма, полученная от покупателя"
                        Text="{Binding PaidAmountText, Mode=TwoWay}" />
@@ -104,17 +133,35 @@
                        LineBreakMode="WordWrap" />
             </VerticalStackLayout>
 
-            <HorizontalStackLayout Grid.Row="6"
-                                   Spacing="8"
-                                   IsVisible="{Binding IsCashPayment}">
-                <Label Text="Сдача:"
+            <Grid Grid.Row="6"
+                  ColumnDefinitions="Auto,*,Auto"
+                  ColumnSpacing="10"
+                  IsVisible="{Binding IsCashPayment}"
+                  VerticalOptions="Center">
+                <Label Grid.Column="0"
+                       Text="Сдача:"
                        FontAttributes="Bold"
                        VerticalOptions="Center" />
-                <Label Text="{Binding Change}"
+                <Label Grid.Column="1"
+                       Text="{Binding Change}"
                        FontSize="20"
                        TextColor="#89D5A1"
-                       FontAttributes="Bold" />
-            </HorizontalStackLayout>
+                       FontAttributes="Bold"
+                       VerticalOptions="Center" />
+                <Button Grid.Column="2"
+                        Text="Оставить сдачу на пожертвование"
+                        Command="{Binding DonateChangeCommand}"
+                        IsEnabled="{Binding CanDonateChange}"
+                        Padding="12,8">
+                    <Button.Triggers>
+                        <Trigger TargetType="Button"
+                                 Property="IsEnabled"
+                                 Value="False">
+                            <Setter Property="Opacity" Value="0.45" />
+                        </Trigger>
+                    </Button.Triggers>
+                </Button>
+            </Grid>
 
             <Button Grid.Row="7"
                     Text="Продать"
@@ -137,8 +184,14 @@
               RowDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto"
               RowSpacing="10">
 
-            <Label Grid.Row="0" Text="Каталог товаров"
-                   FontSize="20" FontAttributes="Bold" />
+            <VerticalStackLayout Grid.Row="0" Spacing="4">
+                <Label Text="Каталог товаров" FontSize="20" FontAttributes="Bold" />
+                <Entry x:Name="ScanEntry"
+                       Placeholder="Сканируйте штрихкод"
+                       ReturnType="Search"
+                       Completed="OnScanCompleted" />
+                <Label Text="{Binding ScanError}" TextColor="#E58B8B" FontSize="12" />
+            </VerticalStackLayout>
 
             <Border Grid.Row="1"
                     Stroke="#888888"

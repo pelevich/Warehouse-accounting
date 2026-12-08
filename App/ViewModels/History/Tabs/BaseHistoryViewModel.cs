@@ -21,19 +21,41 @@ public partial class HistoryRow : ObservableObject
     public string EmployeeName { get; init; } = "";
     public int TotalUnits { get; init; }
     public string AmountText { get; init; } = "";
+    public decimal DonationAmount { get; init; }
+    public string DonationText { get; init; } = "";
+    public string TotalCollectedText { get; init; } = "";
     public string PaymentType { get; init; } = "";
     public string ShiftText { get; init; } = "";
     public string StatusText { get; init; } = "";
     public bool IsDraft { get; init; }
     public ObservableCollection<HistoryLineDto> Lines { get; } = new();
 
+    public bool HasDonation => DonationAmount > 0m;
+    public bool HasLines => Lines.Count > 0;
+    public bool HasNoLines => Lines.Count == 0;
+
     public string DateText => DateUtc.HasValue
         ? DateUtc.Value.ToLocalTime().ToString("dd.MM.yyyy  HH:mm")
         : "Дата не указана";
 
     public string UnitsText => $"{TotalUnits} шт.";
-    public string SummaryText => string.IsNullOrEmpty(AmountText)
-        ? UnitsText : $"{UnitsText}  ·  {AmountText}";
+
+    public string SummaryText
+    {
+        get
+        {
+            if (TotalUnits == 0 && HasDonation)
+                return $"Пожертвование: {DonationText}";
+
+            if (HasDonation)
+                return string.IsNullOrEmpty(AmountText)
+                    ? $"{UnitsText}  ·  Пожертвование: {DonationText}"
+                    : $"{UnitsText}  ·  {AmountText}  ·  Пожертвование: {DonationText}";
+
+            return string.IsNullOrEmpty(AmountText)
+                ? UnitsText : $"{UnitsText}  ·  {AmountText}";
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Arrow))]
@@ -179,9 +201,12 @@ public partial class BaseHistoryViewModel : ObservableObject
             _ => query.OrderByDescending(r => r.DateUtc ?? DateTime.MinValue)
         };
 
+        var ru = CultureInfo.GetCultureInfo("ru-RU");
         Records.Clear();
         foreach (var item in query)
         {
+            var goodsAmount = item.TotalAmount ?? 0m;
+            var totalCollected = goodsAmount + item.DonationAmount;
             var row = new HistoryRow
             {
                 Id = item.Id,
@@ -190,8 +215,13 @@ public partial class BaseHistoryViewModel : ObservableObject
                 EmployeeName = item.EmployeeName,
                 TotalUnits = item.TotalUnits,
                 AmountText = item.TotalAmount.HasValue
-                    ? $"{item.TotalAmount.Value.ToString("N2", CultureInfo.GetCultureInfo("ru-RU"))} ₽"
+                    ? $"{item.TotalAmount.Value.ToString("N2", ru)} ₽"
                     : "",
+                DonationAmount = item.DonationAmount,
+                DonationText = item.DonationAmount > 0m
+                    ? $"{item.DonationAmount.ToString("N2", ru)} ₽"
+                    : "",
+                TotalCollectedText = $"{totalCollected.ToString("N2", ru)} ₽",
                 PaymentType = item.PaymentType,
                 ShiftText = item.WorkShiftId.HasValue
                     ? item.WorkShiftId.Value.ToString("D")

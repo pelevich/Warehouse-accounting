@@ -11,5 +11,14 @@ public partial class SaleView : ContentView
     {
         BindingContext = _viewModel = viewModel;
         InitializeComponent();
+        Loaded += (_, _) => ScanEntry.Dispatcher.Dispatch(() => ScanEntry.Focus());
+    }
+
+    private async void OnScanCompleted(object? sender, EventArgs e)
+    {
+        var barcode = ScanEntry.Text;
+        ScanEntry.Text = string.Empty;
+        ScanEntry.Focus();
+        await _viewModel.AddScannedProductAsync(barcode);
     }
 }

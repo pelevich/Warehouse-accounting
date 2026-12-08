@@ -397,8 +397,11 @@ namespace Pos_system.Test.Services
                 .Setup(x => x.GetByIdAsync(inventory.Id))
                 .ReturnsAsync(inventory);
             _inventoryItemRepoMock
-                .Setup(x => x.GetAllAsync())
-                .ReturnsAsync(new List<InventoryItem> { inventoryItem });
+                .Setup(x => x.GetByProductIdAsync(product.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(inventoryItem);
+            _inventoryItemRepoMock
+                .Setup(x => x.GetByProductIdAsync(product.Id))
+                .ReturnsAsync(inventoryItem);
             _productRepoMock
                 .Setup(x => x.GetByBarcodeAsync(barcode))
                 .ReturnsAsync(product);
@@ -408,7 +411,7 @@ namespace Pos_system.Test.Services
 
             await _receiptService.ConfirmAsync(receipt.Id, inventory.Id, default);
 
-            Assert.Equal(inventoryItem.Quantity, 15);
+            Assert.Equal(15, inventoryItem.Quantity);
         }
     }
 }

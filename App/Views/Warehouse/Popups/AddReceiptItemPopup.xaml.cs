@@ -13,6 +13,14 @@ public partial class AddReceiptItemPopup : Popup
 		InitializeComponent();
         viewModel.CloseRequested += OnCloseRequested;
         _viewModel = viewModel;
+        Opened += (_, _) => BarcodeEntry.Dispatcher.Dispatch(() => BarcodeEntry.Focus());
+        Closed += (_, _) => _viewModel.CancelProductLookup();
+    }
+
+    private async void OnBarcodeCompleted(object? sender, EventArgs e)
+    {
+        if (await _viewModel.SelectScannedProductAsync())
+            QuantityEntry.Focus();
     }
 
     public void Load(Guid? receiptId) => _viewModel.Load(receiptId);

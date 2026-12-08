@@ -77,6 +77,15 @@ public sealed class InventoryReportService : IInventoryReportService
             .Where(sale => IsCardPayment(sale.PaymentType))
             .Sum(GetSaleTotal);
 
+        var donationCount = sales.Count(sale => sale.DonationAmount > 0m);
+        var totalDonations = sales.Sum(sale => sale.DonationAmount);
+        var cashDonations = sales
+            .Where(sale => IsCashPayment(sale.PaymentType))
+            .Sum(sale => sale.DonationAmount);
+        var cardDonations = sales
+            .Where(sale => IsCardPayment(sale.PaymentType))
+            .Sum(sale => sale.DonationAmount);
+
         var employeeName = GetEmployeeName(shift.Employee);
         var generatedAt = DateTime.Now;
         var reportKind = shift.ClosedAt.HasValue
@@ -133,7 +142,11 @@ public sealed class InventoryReportService : IInventoryReportService
                         receivedUnits,
                         totalRevenue,
                         cashRevenue,
-                        cardRevenue);
+                        cardRevenue,
+                        donationCount,
+                        totalDonations,
+                        cashDonations,
+                        cardDonations);
                 });
 
                 page.Footer()
@@ -196,7 +209,10 @@ public sealed class InventoryReportService : IInventoryReportService
 
                     if (items.Count == 0)
                     {
-                        card.Item().PaddingTop(6).Text("В чеке нет товарных позиций.").Italic();
+                        card.Item().PaddingTop(6).Text(
+                            sale.DonationAmount > 0m
+                                ? "Пожертвование без товарных позиций."
+                                : "В чеке нет товарных позиций.").Italic();
                     }
                     else
                     {
@@ -220,8 +236,8 @@ public sealed class InventoryReportService : IInventoryReportService
 
                             foreach (var item in items)
                             {
-                                var unitPrice = item.Product?.Price ?? 0m;
-                                var lineTotal = unitPrice * item.Quantity;
+                                var unitPrice = item.EffectiveUnitPrice;
+                                var lineTotal = item.FullPrice;
 
                                 table.Cell().BorderBottom(1).BorderColor(Colors.Grey.Lighten2)
                                     .Padding(5).Text(item.Product?.Name ?? "Неизвестный товар");
@@ -235,11 +251,35 @@ public sealed class InventoryReportService : IInventoryReportService
                         });
                     }
 
-                    card.Item()
-                        .PaddingTop(6)
-                        .AlignRight()
-                        .Text($"Итого по чеку: {Money(saleTotal)}")
-                        .Bold();
+                    if (sale.DonationAmount > 0m)
+                    {
+                        if (items.Count > 0)
+                        {
+                            card.Item()
+                                .PaddingTop(6)
+                                .AlignRight()
+                                .Text($"Сумма товаров: {Money(saleTotal)}");
+                        }
+
+                        card.Item()
+                            .PaddingTop(items.Count > 0 ? 3 : 6)
+                            .AlignRight()
+                            .Text($"Пожертвование: {Money(sale.DonationAmount)}");
+
+                        card.Item()
+                            .PaddingTop(3)
+                            .AlignRight()
+                            .Text($"Итого по чеку: {Money(saleTotal + sale.DonationAmount)}")
+                            .Bold();
+                    }
+                    else
+                    {
+                        card.Item()
+                            .PaddingTop(6)
+                            .AlignRight()
+                            .Text($"Итого по чеку: {Money(saleTotal)}")
+                            .Bold();
+                    }
                 });
         }
     }
@@ -328,7 +368,11 @@ public sealed class InventoryReportService : IInventoryReportService
         int receivedUnits,
         decimal totalRevenue,
         decimal cashRevenue,
-        decimal cardRevenue)
+        decimal cardRevenue,
+        int donationCount,
+        decimal totalDonations,
+        decimal cashDonations,
+        decimal cardDonations)
     {
         content.Item()
             .PaddingTop(4)
@@ -353,8 +397,14 @@ public sealed class InventoryReportService : IInventoryReportService
 
                 summary.Item().PaddingTop(4).Row(row =>
                 {
-                    row.RelativeItem().Text($"Наличными: {Money(cashRevenue)}");
-                    row.RelativeItem().Text($"Безналичными: {Money(cardRevenue)}");
+                    row.RelativeItem().Text($"Выручка от товаров: {Money(totalRevenue)}");
+                    row.RelativeItem().Text($"Пожертвования ({Number(donationCount)}): {Money(totalDonations)}");
+                });
+
+                summary.Item().PaddingTop(4).Row(row =>
+                {
+                    row.RelativeItem().Text($"Наличными (всего): {Money(cashRevenue + cashDonations)}");
+                    row.RelativeItem().Text($"Безналичными (всего): {Money(cardRevenue + cardDonations)}");
                 });
 
                 summary.Item()
@@ -363,10 +413,10 @@ public sealed class InventoryReportService : IInventoryReportService
                     .Padding(10)
                     .Row(row =>
                     {
-                        row.RelativeItem().Text("ОБЩАЯ СУММА ПРОДАЖ").Bold();
+                        row.RelativeItem().Text("ОБЩАЯ СУММА ПОСТУПЛЕНИЙ").Bold();
                         row.ConstantItem(150)
                             .AlignRight()
-                            .Text(Money(totalRevenue))
+                            .Text(Money(totalRevenue + totalDonations))
                             .FontSize(13)
                             .Bold();
                     });

@@ -7,9 +7,9 @@ namespace Services.service
     public class SaleService : ISaleService
     {
         private IUnitOfWork _unitOfWork;
-        private readonly ISessionService _session;
+        private readonly ISessionService? _session;
 
-        public SaleService(IUnitOfWork unitOfWork, ISessionService session)
+        public SaleService(IUnitOfWork unitOfWork, ISessionService? session = null)
         {
             _unitOfWork = unitOfWork;
             _session = session;
@@ -23,7 +23,7 @@ namespace Services.service
                     Id = saleId,
                     PaymentType = paymentType,
                     SoldAt = DateTime.UtcNow,
-                    WorkShiftId = _session.CurrentShiftId
+                    WorkShiftId = _session?.CurrentShiftId
                 },
                 ct);
             await _unitOfWork.CommitAsync(ct);
@@ -62,7 +62,8 @@ namespace Services.service
                         Id = Guid.NewGuid(),
                         ProductId = product.Id,
                         SaleId = sale.Id,
-                        Quantity = count
+                        Quantity = count,
+                        UnitPrice = product.Price
                     };
 
                     sale.Items.Add(tempItem);
@@ -92,7 +93,7 @@ namespace Services.service
             var saleItem = await _unitOfWork.SaleItemRepository.GetByIdAsync(itemId)
                 ?? throw new ArgumentNullException(nameof(itemId), "Такого товара в приходе нет");
 
-            var inventoryItem = await _unitOfWork.InventoryItemRepository.GetByProductIdAsync(saleItem.Id, ct)
+            var inventoryItem = await _unitOfWork.InventoryItemRepository.GetByProductIdAsync(saleItem.ProductId, ct)
                 ?? throw new ArgumentNullException($"Товара {saleItem.Product.Name} на складе нет");
 
             if (inventoryItem.Quantity < count)
@@ -148,10 +149,18 @@ namespace Services.service
         /// Атомарно записывает продажу, её позиции и списывает товар со склада.
         /// Вызывать ТОЛЬКО после подтверждения оплаты.
         /// </summary>
+        public Task CompleteSaleAsync(
+            Guid saleId,
+            string paymentType,
+            IReadOnlyList<(string Barcode, int Quantity)> lines,
+            CancellationToken ct = default)
+            => CompleteSaleAsync(saleId, paymentType, lines, 0m, ct);
+
         public async Task CompleteSaleAsync(
             Guid saleId,
             string paymentType,
             IReadOnlyList<(string Barcode, int Quantity)> lines,
+            decimal donationAmount,
             CancellationToken ct = default)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(paymentType);
@@ -160,7 +169,16 @@ namespace Services.service
             if (saleId == Guid.Empty)
                 throw new ArgumentException("Неверный идентификатор продажи.", nameof(saleId));
 
-            if (lines.Count == 0)
+            if (donationAmount < 0m)
+                throw new ArgumentOutOfRangeException(
+                    nameof(donationAmount), "Сумма пожертвования не может быть отрицательной.");
+
+            if (decimal.Round(donationAmount, 2) != donationAmount)
+                throw new ArgumentException(
+                    "Сумма пожертвования должна содержать не более 2 знаков после запятой.",
+                    nameof(donationAmount));
+
+            if (lines.Count == 0 && donationAmount <= 0m)
                 throw new InvalidOperationException("Нельзя провести пустой чек.");
 
             if (lines.Any(x => string.IsNullOrWhiteSpace(x.Barcode) || x.Quantity <= 0))
@@ -183,8 +201,9 @@ namespace Services.service
                 {
                     Id = saleId,
                     PaymentType = paymentType,
+                    DonationAmount = donationAmount,
                     SoldAt = DateTime.UtcNow,
-                    WorkShiftId = _session.CurrentShiftId
+                    WorkShiftId = _session?.CurrentShiftId
                 };
 
                 // Репозиторий добавляет сущность в DbContext,
@@ -214,7 +233,8 @@ namespace Services.service
                         Id = Guid.NewGuid(),
                         SaleId = saleId,
                         ProductId = product.Id,
-                        Quantity = quantity
+                        Quantity = quantity,
+                        UnitPrice = product.Price
                     }, ct);
                 }
 

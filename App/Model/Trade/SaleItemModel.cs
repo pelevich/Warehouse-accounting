@@ -7,9 +7,17 @@ namespace App.Model.Trade
         public Guid Id { get; set; }
         public string Barcode { get; set; }
         [ObservableProperty] public string name;
-        [ObservableProperty] public int quantity;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(TotalAmount))]
+        public int quantity;
+
         public int totalQuantity;
-        [ObservableProperty] public decimal price;
-        [ObservableProperty] public int totalAmount;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(TotalAmount))]
+        public decimal price;
+
+        public decimal TotalAmount => Price * Quantity;
     }
 }

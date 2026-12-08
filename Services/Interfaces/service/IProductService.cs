@@ -10,6 +10,7 @@ namespace Services.Interfaces.service
         public Task UpdateProductAsync(ProductDto dto);
         public Task<IEnumerable<ProductDto>> GetAllAsync();
         public Task<ProductDto> GetByIdAsync(Guid Id);
+        Task<Product?> GetByBarcodeAsync(string barcode, CancellationToken ct = default);
         Task<IReadOnlyList<Product>> SearchAsync(string query, CancellationToken ct = default);
     }
 }

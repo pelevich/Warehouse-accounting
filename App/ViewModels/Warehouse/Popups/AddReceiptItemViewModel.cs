@@ -20,6 +20,9 @@ namespace App.ViewModels.Popups
         private readonly IMessenger _messenger;
 
         private CancellationTokenSource? _searchCts;
+        private readonly SemaphoreSlim _productLookup = new(1);
+        private bool _isScanning;
+        private bool _scanFailed;
 
         [ObservableProperty] private string _nameText = string.Empty;
         [ObservableProperty] private string _barcodeText = string.Empty;
@@ -66,8 +69,73 @@ namespace App.ViewModels.Popups
 
         partial void OnBarcodeTextChanged(string value) 
         {
-            if (_suppressSearch == true) return;
+            if (_suppressSearch) return;
+            _scanFailed = false;
+            BarcodeError = null;
             _ = DebouncedSearchAsync(value);
+        }
+
+        public void CancelProductLookup() => _searchCts?.Cancel();
+
+        public async Task<bool> SelectScannedProductAsync()
+        {
+            if (_isScanning || AddCommand.IsRunning || string.IsNullOrWhiteSpace(BarcodeText))
+                return false;
+
+            var barcode = BarcodeText.Trim();
+            CancelProductLookup();
+            _searchCts?.Dispose();
+            _searchCts = new CancellationTokenSource();
+            var ct = _searchCts.Token;
+            _isScanning = true;
+            BarcodeError = null;
+            HasSuggestions = false;
+
+            try
+            {
+                await _productLookup.WaitAsync(ct);
+                try
+                {
+                    var product = await _productService.GetByBarcodeAsync(barcode, ct);
+                    ct.ThrowIfCancellationRequested();
+                    if (product is null)
+                    {
+                        _scanFailed = true;
+                        BarcodeError = "Товар с таким штрихкодом не найден.";
+                        return false;
+                    }
+
+                    SelectSuggestion(new ProductSuggestion
+                    {
+                        Id = product.Id,
+                        Name = product.Name,
+                        Barcode = product.Barcode,
+                        Price = product.Price,
+                        Description = product.Description
+                    });
+                    NameError = null;
+                    return true;
+                }
+                finally
+                {
+                    _productLookup.Release();
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return false;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Ошибка поиска товара по штрихкоду");
+                _scanFailed = true;
+                BarcodeError = "Не удалось найти товар по штрихкоду.";
+                return false;
+            }
+            finally
+            {
+                _isScanning = false;
+            }
         }
 
         private async Task DebouncedSearchAsync(string value)
@@ -80,9 +148,17 @@ namespace App.ViewModels.Popups
             try
             {
                 // Ждём 300 мс — если пользователь продолжает печатать, поиск не запустится
-                await Task.Delay(300, _searchCts.Token);
-
-                await PerformSearchAsync(value, _searchCts.Token);
+                var ct = _searchCts.Token;
+                await Task.Delay(300, ct);
+                await _productLookup.WaitAsync(ct);
+                try
+                {
+                    await PerformSearchAsync(value, ct);
+                }
+                finally
+                {
+                    _productLookup.Release();
+                }
             }
             catch (TaskCanceledException) 
             {
@@ -134,6 +210,8 @@ namespace App.ViewModels.Popups
         {
             if (suggestion is null) return;
 
+            _scanFailed = false;
+            BarcodeError = null;
             _suppressSearch = true;
             try
             {
@@ -158,6 +236,10 @@ namespace App.ViewModels.Popups
         [RelayCommand]
         private async Task Add()
         {
+            if (_isScanning || _scanFailed)
+                return;
+
+            CancelProductLookup();
             NameError = BarcodeError = QuantityError = null;
 
             var hasErrors = false;

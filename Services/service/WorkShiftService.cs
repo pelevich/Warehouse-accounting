@@ -110,7 +110,6 @@ public sealed class WorkShiftService : IWorkShiftService
 
         var sales = shift.Sales.ToArray();
         var receipts = shift.Receipts.ToArray();
-        //var donations = shift.Donations.ToArray();
 
         // ФИО актуально на момент запроса: snapshot в выбранной модели отсутствует.
         var employee = shift.Employee;
@@ -136,15 +135,18 @@ public sealed class WorkShiftService : IWorkShiftService
             SoldUnits = sales.Sum(s => s.Items?.Sum(i => i.Quantity) ?? 0),
             ReceivedUnits = receipts.Sum(r => r.Items?.Sum(i => i.Quantity) ?? 0),
 
-            // Должно быть записано при завершении продажи (Sale.TotalAmount).
-            // Ни в коем случае не вычислять из Product.Price.
             TotalRevenue = sales.Sum(s => s.TotalPrice),
             CashRevenue = sales.Where(s => s.PaymentType == CashPayment)
                 .Sum(s => s.TotalPrice),
             CardRevenue = sales.Where(s => s.PaymentType == CardPayment)
                 .Sum(s => s.TotalPrice),
 
-            //TotalDonations = donations.Sum(d => d.Amount),
+            DonationCount = sales.Count(s => s.DonationAmount > 0m),
+            TotalDonations = sales.Sum(s => s.DonationAmount),
+            CashDonations = sales.Where(s => s.PaymentType == CashPayment)
+                .Sum(s => s.DonationAmount),
+            CardDonations = sales.Where(s => s.PaymentType == CardPayment)
+                .Sum(s => s.DonationAmount),
         };
     }
 }

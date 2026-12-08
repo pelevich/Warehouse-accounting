@@ -38,6 +38,21 @@ namespace App.ViewModels.Trade.Tabs
         private string paymentError = string.Empty;
 
         [ObservableProperty]
+        private string donationAmountText = string.Empty;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(HasDonation))]
+        [NotifyPropertyChangedFor(nameof(TotalPayable))]
+        private decimal donationAmount;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(HasDonationError))]
+        private string donationError = string.Empty;
+
+        [ObservableProperty]
+        private bool canDonateChange;
+
+        [ObservableProperty]
         private bool canCompleteSale;
 
         [ObservableProperty]
@@ -45,6 +60,9 @@ namespace App.ViewModels.Trade.Tabs
 
         public bool IsCashPayment => SelectedOption == "Наличный способ";
         public bool HasPaymentError => !string.IsNullOrEmpty(PaymentError);
+        public bool HasDonation => DonationAmount > 0m;
+        public bool HasDonationError => !string.IsNullOrEmpty(DonationError);
+        public decimal TotalPayable => TotalAmount + DonationAmount;
 
         [ObservableProperty]
         private string searchLine = string.Empty;
@@ -71,6 +89,7 @@ namespace App.ViewModels.Trade.Tabs
         private bool canAddToCart;
 
         [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(TotalPayable))]
         private decimal totalAmount;
 
         private CancellationTokenSource? _searchCts;
@@ -83,6 +102,11 @@ namespace App.ViewModels.Trade.Tabs
 
         // Последний полученный складской остаток по каждому товару.
         private readonly Dictionary<object, int> _stockByProductId = new();
+        private readonly SemaphoreSlim _productLookup = new(1);
+        private int _pendingScans;
+
+        [ObservableProperty]
+        private string? scanError;
 
         public List<string> Options { get; } = new()
         {
@@ -131,7 +155,15 @@ namespace App.ViewModels.Trade.Tabs
 
                 // Пустой запрос должен возвращать ВСЕ товары из сервиса.
                 // Ниже в PerformSearchAsync отфильтровываются нулевые остатки.
-                await PerformSearchAsync(query, cts.Token);
+                await _productLookup.WaitAsync(cts.Token);
+                try
+                {
+                    await PerformSearchAsync(query, cts.Token);
+                }
+                finally
+                {
+                    _productLookup.Release();
+                }
             }
             catch (OperationCanceledException)
             {
@@ -159,60 +191,151 @@ namespace App.ViewModels.Trade.Tabs
             UpdatePaymentState();
         }
 
+        partial void OnDonationAmountTextChanged(string value)
+        {
+            UpdatePaymentState();
+        }
+
         partial void OnTotalAmountChanged(decimal value)
         {
             UpdatePaymentState();
         }
 
+        private static bool TryParseMoney(string? text, out decimal amount)
+        {
+            amount = 0m;
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+
+            string normalized = text.Trim()
+                .Replace(" ", "")
+                .Replace("\u00A0", "")
+                .Replace(',', '.');
+
+            if (!decimal.TryParse(
+                    normalized,
+                    NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture,
+                    out amount))
+                return false;
+
+            return amount >= 0m && decimal.Round(amount, 2) == amount;
+        }
+
         private void UpdatePaymentState()
         {
+            if (string.IsNullOrWhiteSpace(DonationAmountText))
+            {
+                DonationAmount = 0m;
+                DonationError = string.Empty;
+            }
+            else if (!TryParseMoney(DonationAmountText, out decimal parsedDonation))
+            {
+                DonationAmount = 0m;
+                DonationError = "Введите корректную сумму пожертвования (не более 2 знаков после запятой).";
+            }
+            else
+            {
+                DonationAmount = parsedDonation;
+                DonationError = string.Empty;
+            }
+
+            bool hasItemsOrDonation = SaleItemModels.Count > 0 || DonationAmount > 0m;
+
             // При безналичной оплате сумму полученных наличных не запрашиваем.
             if (!IsCashPayment)
             {
                 PaymentError = string.Empty;
                 Change = string.Empty;
-                CanCompleteSale = SaleItemModels.Count > 0 && !IsSaleInProgress;
+                CanDonateChange = false;
+                CanCompleteSale = hasItemsOrDonation && !HasDonationError && !IsSaleInProgress;
+                DonateChangeCommand.NotifyCanExecuteChanged();
                 return;
             }
 
             Change = "0,00 ₽";
             CanCompleteSale = false;
+            CanDonateChange = false;
 
-            if (SaleItemModels.Count == 0)
+            bool hasPaidText = !string.IsNullOrWhiteSpace(PaidAmountText);
+            decimal paid = 0m;
+            bool paidValid = false;
+
+            if (hasPaidText)
+            {
+                if (!TryParseMoney(PaidAmountText, out paid))
+                {
+                    PaymentError = "Введите корректную сумму (не более 2 знаков после запятой).";
+                    DonateChangeCommand.NotifyCanExecuteChanged();
+                    return;
+                }
+                paidValid = true;
+            }
+
+            // Кнопка «Оставить сдачу на пожертвование»:
+            // вычисляется как внесенная сумма - сумма чека = пожертвование.
+            if (paidValid && paid > TotalAmount)
+            {
+                decimal changeToDonate = paid - TotalAmount;
+                CanDonateChange = !IsSaleInProgress && DonationAmount != changeToDonate;
+            }
+
+            if (HasDonationError)
             {
                 PaymentError = string.Empty;
+                DonateChangeCommand.NotifyCanExecuteChanged();
                 return;
             }
 
-            if (string.IsNullOrWhiteSpace(PaidAmountText))
+            if (!hasItemsOrDonation)
             {
-                PaymentError = "Укажите сумму, полученную от покупателя.";
+                PaymentError = string.Empty;
+                DonateChangeCommand.NotifyCanExecuteChanged();
                 return;
             }
 
-            // Допускаем как запятую, так и точку для десятичных копеек.
-            string normalized = PaidAmountText.Trim().Replace(',', '.');
-            bool parsed = decimal.TryParse(
-                normalized,
-                NumberStyles.AllowDecimalPoint,
-                CultureInfo.InvariantCulture,
-                out decimal paid);
-
-            if (!parsed || paid < 0m || decimal.Round(paid, 2) != paid)
+            if (!hasPaidText)
             {
-                PaymentError = "Введите корректную сумму (не более 2 знаков после запятой).";
+                // Если проводится отдельное пожертвование без товаров,
+                // поле «Оплачено» можно не заполнять: внесённая сумма равна пожертвованию.
+                if (SaleItemModels.Count == 0 && DonationAmount > 0m)
+                {
+                    PaymentError = string.Empty;
+                    Change = "0,00 ₽";
+                    CanCompleteSale = !IsSaleInProgress;
+                }
+                else
+                {
+                    PaymentError = "Укажите сумму, полученную от покупателя.";
+                }
+                DonateChangeCommand.NotifyCanExecuteChanged();
                 return;
             }
 
-            if (paid < TotalAmount)
+            if (paid < TotalPayable)
             {
-                PaymentError = $"Не хватает {TotalAmount - paid:N2} ₽ до суммы чека.";
+                PaymentError = $"Не хватает {TotalPayable - paid:N2} ₽ до суммы чека.";
+                DonateChangeCommand.NotifyCanExecuteChanged();
                 return;
             }
 
             PaymentError = string.Empty;
-            Change = $"{paid - TotalAmount:N2} ₽";
+            Change = $"{paid - TotalPayable:N2} ₽";
             CanCompleteSale = !IsSaleInProgress;
+            DonateChangeCommand.NotifyCanExecuteChanged();
+        }
+
+        [RelayCommand(CanExecute = nameof(CanDonateChange))]
+        private void DonateChange()
+        {
+            if (!IsCashPayment || IsSaleInProgress)
+                return;
+
+            if (!TryParseMoney(PaidAmountText, out decimal paid) || paid <= TotalAmount)
+                return;
+
+            decimal donation = paid - TotalAmount;
+            DonationAmountText = donation.ToString("0.##", CultureInfo.CurrentCulture);
         }
 
         private async Task DebouncedSearchAsync(string query, CancellationTokenSource cts)
@@ -388,6 +511,55 @@ namespace App.ViewModels.Trade.Tabs
 
             SelectedSearchItem = product;
             AddToCart(product, 1);
+        }
+
+        public async Task AddScannedProductAsync(string? barcode)
+        {
+            if (string.IsNullOrWhiteSpace(barcode) || IsSaleInProgress)
+                return;
+
+            _pendingScans++;
+            await _productLookup.WaitAsync();
+            try
+            {
+                ScanError = null;
+                var product = await _productService.GetByBarcodeAsync(barcode);
+                if (product is null)
+                {
+                    ScanError = "Товар с таким штрихкодом не найден.";
+                    return;
+                }
+
+                var inventory = await _inventoryItemService.GetByProductIdAsync(product.Id);
+                var item = new SearchItemModel
+                {
+                    Id = product.Id,
+                    Name = product.Name,
+                    Barcode = product.Barcode,
+                    Price = product.Price,
+                    Quantity = inventory?.Quantity ?? 0
+                };
+
+                _stockByProductId[item.Id] = GetStockFromSearchItem(item);
+                var inCart = FindCartItem(item)?.Quantity ?? 0;
+                if (inCart >= GetStock(item))
+                {
+                    ScanError = "Недостаточно товара на складе.";
+                    return;
+                }
+
+                AddToCart(item, 1);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Ошибка добавления товара по штрихкоду");
+                ScanError = "Не удалось добавить товар по штрихкоду.";
+            }
+            finally
+            {
+                _pendingScans--;
+                _productLookup.Release();
+            }
         }
 
         private void AddToCart(SearchItemModel product, int quantity)
@@ -603,16 +775,18 @@ namespace App.ViewModels.Trade.Tabs
         [RelayCommand]
         private async Task Sale()
         {
-            if (IsSaleInProgress) return;
+            if (IsSaleInProgress || _pendingScans > 0) return;
             UpdatePaymentState();
 
-            if (SaleItemModels.Count == 0 || !CanCompleteSale)
+            if ((SaleItemModels.Count == 0 && DonationAmount <= 0m) || !CanCompleteSale)
             {
                 await Shell.Current.DisplayAlert(
                     "Продажа невозможна",
-                    IsCashPayment && !string.IsNullOrWhiteSpace(PaymentError)
-                        ? PaymentError
-                        : "Проверьте товары в чеке и способ оплаты.",
+                    HasDonationError
+                        ? DonationError
+                        : IsCashPayment && !string.IsNullOrWhiteSpace(PaymentError)
+                            ? PaymentError
+                            : "Проверьте товары в чеке, сумму пожертвования и способ оплаты.",
                     "ОК");
                 return;
             }
@@ -647,14 +821,12 @@ namespace App.ViewModels.Trade.Tabs
 
         private async Task SaleCashAsync()
         {
-            string normalized = PaidAmountText.Trim().Replace(',', '.');
-            bool parsed = decimal.TryParse(normalized,
-                NumberStyles.AllowDecimalPoint,
-                CultureInfo.InvariantCulture,
-                out decimal paidAmount);
-
-            if (!parsed || paidAmount < 0m || paidAmount < TotalAmount ||
-                decimal.Round(paidAmount, 2) != paidAmount)
+            decimal paidAmount;
+            if (string.IsNullOrWhiteSpace(PaidAmountText) && SaleItemModels.Count == 0 && DonationAmount > 0m)
+            {
+                paidAmount = DonationAmount;
+            }
+            else if (!TryParseMoney(PaidAmountText, out paidAmount) || paidAmount < TotalPayable)
             {
                 await Shell.Current.DisplayAlert(
                     "Недостаточная оплата",
@@ -662,7 +834,7 @@ namespace App.ViewModels.Trade.Tabs
                 return;
             }
 
-            await FinalizeSaleAsync("Наличный способ", paidAmount - TotalAmount);
+            await FinalizeSaleAsync("Наличный способ", paidAmount - TotalPayable);
         }
 
         private async Task SaleCardAsync()
@@ -749,23 +921,44 @@ namespace App.ViewModels.Trade.Tabs
             var lines = SaleItemModels
                 .Select(item => (item.Barcode, item.Quantity))
                 .ToArray();
+            var donation = DonationAmount;
 
             var saleId = Guid.NewGuid();
             await _saleService.CompleteSaleAsync(
-                saleId, paymentType, lines, CancellationToken.None);
+                saleId, paymentType, lines, donation, CancellationToken.None);
 
             // Очищаем интерфейс только после успешного коммита.
             SaleItemModels.Clear();
             PaidAmountText = string.Empty;
+            DonationAmountText = string.Empty;
             Change = string.Empty;
             SelectedSearchItem = null;
             RequestedQuantityText = "1";
             _stockByProductId.Clear();
             StartCatalogQuery(string.Empty, false);
 
-            string message = paymentType == "Наличный способ"
-                ? $"Продажа проведена. Сдача: {changeAmount:N2} ₽"
-                : "Оплата подтверждена кассиром. Продажа проведена.";
+            string message;
+            if (paymentType == "Наличный способ")
+            {
+                if (lines.Length == 0 && donation > 0m)
+                {
+                    message = $"Пожертвование проведено. Пожертвование: {donation:N2} ₽. Сдача: {changeAmount:N2} ₽";
+                }
+                else if (donation > 0m)
+                {
+                    message = $"Продажа проведена. Пожертвование: {donation:N2} ₽. Сдача: {changeAmount:N2} ₽";
+                }
+                else
+                {
+                    message = $"Продажа проведена. Сдача: {changeAmount:N2} ₽";
+                }
+            }
+            else
+            {
+                message = donation > 0m
+                    ? $"Оплата подтверждена кассиром. Пожертвование: {donation:N2} ₽."
+                    : "Оплата подтверждена кассиром. Продажа проведена.";
+            }
 
             await Shell.Current.DisplayAlert("Продажа завершена", message, "ОК");
         }

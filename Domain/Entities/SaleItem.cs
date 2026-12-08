@@ -10,6 +10,8 @@
         public Product Product { get; set; }
 
         public int Quantity { get; set; }
-        public decimal FullPrice => Product?.Price * Quantity ?? 0;
+        public decimal UnitPrice { get; set; }
+        public decimal EffectiveUnitPrice => UnitPrice > 0m ? UnitPrice : (Product?.Price ?? 0m);
+        public decimal FullPrice => EffectiveUnitPrice * Quantity;
     }
 }

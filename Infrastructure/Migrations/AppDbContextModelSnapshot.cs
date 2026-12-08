@@ -195,6 +195,11 @@ namespace Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<decimal>("DonationAmount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue(0m);
+
                     b.Property<string>("PaymentType")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -226,6 +231,11 @@ namespace Infrastructure.Migrations
 
                     b.Property<Guid>("SaleId")
                         .HasColumnType("TEXT");
+
+                    b.Property<decimal>("UnitPrice")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue(0m);
 
                     b.HasKey("Id");
 

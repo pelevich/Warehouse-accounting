@@ -96,7 +96,10 @@
                         <Border BackgroundColor="White" Stroke="#DCE3EA"
                                 StrokeThickness="1" StrokeShape="RoundRectangle 10"
                                 Padding="12,0">
-                            <Entry Text="{Binding BarcodeText, Mode=TwoWay}"
+                            <Entry x:Name="BarcodeEntry"
+                                   Text="{Binding BarcodeText, Mode=TwoWay}"
+                                   ReturnType="Search"
+                                   Completed="OnBarcodeCompleted"
                                    Placeholder="13 цифр или сканирование"
                                    PlaceholderColor="#9AA5B1"
                                    Keyboard="Numeric" TextColor="#17212E"
@@ -132,7 +135,8 @@
                             <Border BackgroundColor="White" Stroke="#DCE3EA"
                                     StrokeThickness="1" StrokeShape="RoundRectangle 10"
                                     Padding="12,0">
-                                <Entry Text="{Binding Quantity, Mode=TwoWay}"
+                                <Entry x:Name="QuantityEntry"
+                                       Text="{Binding Quantity, Mode=TwoWay}"
                                        Keyboard="Numeric" Placeholder="1"
                                        TextColor="#17212E" FontSize="14"
                                        BackgroundColor="Transparent"

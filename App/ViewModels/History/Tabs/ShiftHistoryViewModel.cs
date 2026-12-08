@@ -29,6 +29,8 @@ public partial class ShiftHistoryRow : ObservableObject
     public int SalesCount { get; init; }
     public int ReceiptsCount { get; init; }
     public decimal Revenue { get; init; }
+    public decimal Donations { get; init; }
+    public decimal TotalCollected => Revenue + Donations;
 
     public string DateText =>
         OpenedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm");
@@ -45,7 +47,7 @@ public partial class ShiftHistoryRow : ObservableObject
             : "Смена ещё открыта";
 
     public string Details =>
-        $"Продаж: {SalesCount}   ·   Приходов: {ReceiptsCount}   ·   Выручка: {Revenue:N2} ₽";
+        $"Продаж: {SalesCount}   ·   Приходов: {ReceiptsCount}   ·   Выручка: {Revenue:N2} ₽   ·   Пожертвования: {Donations:N2} ₽   ·   Всего: {TotalCollected:N2} ₽";
 
     // Во время генерации надпись меняется, сама кнопка остаётся видимой.
     public string DownloadButtonText =>
@@ -169,7 +171,8 @@ public partial class ShiftHistoryViewModel : ObservableObject
                     ClosedAt = shift.ClosedAt,
                     SalesCount = report.SalesCount,
                     ReceiptsCount = report.ReceiptCount,
-                    Revenue = report.TotalRevenue
+                    Revenue = report.TotalRevenue,
+                    Donations = report.TotalDonations
                 };
 
                 // Команда создаётся отдельно для каждой карточки смены.

@@ -7,9 +7,9 @@ namespace Services.service
     public class ReceiptService : IReceiptService
     {
         private readonly IUnitOfWork _unitOfWork;
-        private readonly ISessionService _session;
+        private readonly ISessionService? _session;
 
-        public ReceiptService(IUnitOfWork unitOfWork, ISessionService session)
+        public ReceiptService(IUnitOfWork unitOfWork, ISessionService? session = null)
         {
             _unitOfWork = unitOfWork;
             _session = session;
@@ -24,7 +24,7 @@ namespace Services.service
                 var receipt_t = new Receipt
                 {
                     Id = receiptId,
-                    WorkShiftId = _session.CurrentShiftId
+                    WorkShiftId = _session?.CurrentShiftId
                 };
 
                 await _unitOfWork.ReceiptRepository.AddAsync(receipt_t);

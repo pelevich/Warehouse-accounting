@@ -114,6 +114,9 @@ namespace Services.service
             return productDto;
         }
 
+        public Task<Product?> GetByBarcodeAsync(string barcode, CancellationToken ct = default)
+            => _unitOfWork.ProductRepository.GetByBarcodeAsync(barcode.Trim(), ct);
+
         public async Task<IReadOnlyList<Product>> SearchAsync(string query, CancellationToken ct = default)
         {
             //if (string.IsNullOrWhiteSpace(query))

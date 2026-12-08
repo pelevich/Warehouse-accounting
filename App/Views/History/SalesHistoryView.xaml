@@ -179,6 +179,24 @@
                                                Text="{Binding PaymentType}"
                                                FontSize="12" TextColor="#D7D7DF"/>
                                     </Grid>
+                                    <Grid ColumnDefinitions="140,*" ColumnSpacing="12"
+                                          IsVisible="{Binding HasDonation}">
+                                        <Label Text="Пожертвование" FontSize="12"
+                                               TextColor="#9999A3"/>
+                                        <Label Grid.Column="1"
+                                               Text="{Binding DonationText}"
+                                               FontSize="12" TextColor="#89D5A1"
+                                               FontAttributes="Bold"/>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="140,*" ColumnSpacing="12"
+                                          IsVisible="{Binding HasDonation}">
+                                        <Label Text="Всего с пожертв." FontSize="12"
+                                               TextColor="#9999A3"/>
+                                        <Label Grid.Column="1"
+                                               Text="{Binding TotalCollectedText}"
+                                               FontSize="12" TextColor="#D4C3FF"
+                                               FontAttributes="Bold"/>
+                                    </Grid>
 
                                     <Label Text="СОСТАВ ДОКУМЕНТА"
                                            FontSize="11" FontAttributes="Bold"
@@ -186,7 +204,13 @@
                                            TextColor="#9F9FA9"
                                            Margin="0,6,0,0"/>
 
+                                    <Label Text="Без товарных позиций (только пожертвование)"
+                                           IsVisible="{Binding HasNoLines}"
+                                           FontSize="12"
+                                           TextColor="#9999A3"/>
+
                                     <VerticalStackLayout
+                                        IsVisible="{Binding HasLines}"
                                         BindableLayout.ItemsSource="{Binding Lines}"
                                         Spacing="8">
                                         <BindableLayout.ItemTemplate>
@@ -207,7 +231,7 @@
                                                                    FontSize="11"/>
                                                         </VerticalStackLayout>
                                                         <Label Grid.Column="1"
-                                                               Text="{Binding Quantity, StringFormat='{0} шт.'}"
+                                                               Text="{Binding QuantityWithPriceText}"
                                                                TextColor="#D4C3FF"
                                                                FontSize="13"
                                                                VerticalOptions="Center"/>
