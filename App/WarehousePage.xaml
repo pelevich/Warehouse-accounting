@@ -150,9 +150,22 @@
                     </Button>
                     <Button Text="◷  История" Command="{Binding HistoryPageCommand}" BackgroundColor="#34495E" TextColor="White" FontSize="16" HeightRequest="50" CornerRadius="8" HorizontalOptions="Fill" />
                 </VerticalStackLayout>
-                <Button Grid.Row="2" Text="Закрыть смену" Command="{Binding ManageShiftCommand}"
-                        BackgroundColor="#34495E" TextColor="White"
-                        FontSize="16" HeightRequest="50" CornerRadius="8" Margin="0,0,0,10" />
+                <VerticalStackLayout Grid.Row="2" Spacing="10" Margin="0,0,0,10">
+                    <Button Text="Закрыть смену" Command="{Binding ManageShiftCommand}"
+                            BackgroundColor="#34495E" TextColor="White"
+                            FontSize="16" HeightRequest="50" CornerRadius="8">
+                        <Button.Triggers>
+                            <DataTrigger TargetType="Button"
+                                         Binding="{Binding Session.IsAdmin}"
+                                         Value="True">
+                                <Setter Property="IsVisible" Value="False" />
+                            </DataTrigger>
+                        </Button.Triggers>
+                    </Button>
+                    <Button Text="Выйти" Command="{Binding SignOutCommand}"
+                            BackgroundColor="#34495E" TextColor="White"
+                            FontSize="16" HeightRequest="50" CornerRadius="8" />
+                </VerticalStackLayout>
             </Grid>
         </Border>
 

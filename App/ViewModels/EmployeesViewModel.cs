@@ -1,6 +1,8 @@
 ﻿using System.Collections.ObjectModel;
+using App.Messages;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Domain.Entities;
 using Services.Interfaces.service;
 
@@ -24,9 +26,10 @@ namespace App.ViewModels
         };
     }
 
-    public partial class EmployeesViewModel : ObservableObject
+    public partial class EmployeesViewModel : ObservableObject, IRecipient<SignOutMessage>
     {
         private readonly IEmployeeService _service;
+        private readonly IMessenger _messenger;
         private Guid? _editingId;
 
         public ObservableCollection<EmployeeRow> Employees { get; } = new();
@@ -54,7 +57,25 @@ namespace App.ViewModels
             : "Заполните данные нового сотрудника";
         public string SaveButtonText => IsEditing ? "Сохранить изменения" : "Добавить сотрудника";
 
-        public EmployeesViewModel(IEmployeeService service) => _service = service;
+        public EmployeesViewModel(IEmployeeService service, IMessenger messenger)
+        {
+            _service = service;
+            _messenger = messenger;
+            _messenger.Register<SignOutMessage>(this);
+        }
+
+        public void Receive(SignOutMessage message)
+        {
+            MainThread.BeginInvokeOnMainThread(ResetForSignOut);
+        }
+
+        private void ResetForSignOut()
+        {
+            IsFormOpen = false;
+            ClearForm();
+            ListErrorMessage = string.Empty;
+            SuccessMessage = string.Empty;
+        }
 
         partial void OnIsEditingChanged(bool value)
         {

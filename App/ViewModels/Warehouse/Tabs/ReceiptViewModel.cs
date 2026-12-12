@@ -13,7 +13,9 @@ using System.Collections.ObjectModel;
 namespace App.ViewModels.Tabs
 {
     // Страница прихода
-    public partial class ReceiptViewModel : ObservableObject, IRecipient<ReceiptItemAddedMessage>
+    public partial class ReceiptViewModel : ObservableObject,
+        IRecipient<ReceiptItemAddedMessage>,
+        IRecipient<SignOutMessage>
     {
         private Guid? receiptId = null;
         private bool _isLoaded = false;
@@ -50,6 +52,7 @@ namespace App.ViewModels.Tabs
             _dispatcher = dispatcher;
             _logger = logger;
             messenger.Register<ReceiptItemAddedMessage>(this);
+            messenger.Register<SignOutMessage>(this);
             _messenger = messenger;
         }
 
@@ -140,6 +143,45 @@ namespace App.ViewModels.Tabs
                     _logger.LogError(ex, "Ошибка обработки ProductAddedMessage");
                 }
             });
+        }
+
+        public void Receive(SignOutMessage message)
+        {
+            _dispatcher.Dispatch(() => { _ = ResetAsync(); });
+        }
+
+        /// <summary>
+        /// Очищает незавершённый приход при выходе из аккаунта.
+        /// Смена остаётся открытой, поэтому черновик удаляем из БД.
+        /// </summary>
+        public async Task ResetAsync()
+        {
+            // Не трогаем документ, который сейчас проводится.
+            if (IsLoading)
+                return;
+
+            try
+            {
+                if (_receiptCreated && receiptId.HasValue)
+                {
+                    await _receiptService.DelReceiptAsync(
+                        receiptId.Value, CancellationToken.None);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    ex,
+                    "Не удалось удалить черновик прихода {ReceiptId} при выходе",
+                    receiptId);
+            }
+            finally
+            {
+                ReceiptItemModels.Clear();
+                receiptId = Guid.NewGuid();
+                _receiptCreated = false;
+                _isLoaded = false;
+            }
         }
 
         [RelayCommand]

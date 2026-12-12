@@ -1,8 +1,10 @@
-﻿using App.Views;
+﻿using App.Messages;
+using App.Views;
 using App.Views.Popups;
 using CommunityToolkit.Maui.Extensions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Services.DTO;
 using Services.Interfaces.service;
 
@@ -14,6 +16,7 @@ namespace App.ViewModels
         private readonly StockView _stockView;
         private readonly ReceiptView _receiptView;
         private readonly EmployeesView _employeesView;
+        private readonly IMessenger _messenger;
         //private readonly HistoryView _receiptHistoryView;
         public ISessionService Session { get; }
         private bool _initialized;
@@ -44,13 +47,15 @@ namespace App.ViewModels
             StockView stockView,
             ReceiptView receiptView,
             ISessionService session,
-            EmployeesView employeesView)
+            EmployeesView employeesView,
+            IMessenger messenger)
         {
             _catalogView = catalogView;
             _stockView = stockView;
             _receiptView = receiptView;
             Session = session;
             _employeesView = employeesView;
+            _messenger = messenger;
         }
 
         public async Task InitializeAsync()
@@ -162,6 +167,27 @@ namespace App.ViewModels
 
             // Список должен быть актуальным сразу при открытии вкладки.
             await _employeesView.OnAppearingAsync();
+        }
+
+        [RelayCommand]
+        private async Task SignOut()
+        {
+            // Смена остаётся открытой: закрываем только текущую сессию.
+            _messenger.Send(new SignOutMessage());
+            Session.SignOut();
+
+            // Возвращаем страницу в исходное состояние для следующего входа.
+            CurrentView = _catalogView;
+            SetActiveTab(0);
+
+            var shell = Shell.Current;
+            if (shell is null)
+                return;
+
+            await shell.GoToAsync("//WelcomePage", animate: false);
+
+            if (shell.CurrentPage?.BindingContext is WelcomeViewModel welcomeViewModel)
+                await welcomeViewModel.InitializeAsync();
         }
 
         //[RelayCommand]

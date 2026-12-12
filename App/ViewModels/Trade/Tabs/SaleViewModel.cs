@@ -1,6 +1,8 @@
-﻿using App.Model.Trade;
+﻿using App.Messages;
+using App.Model.Trade;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
 using Services.Interfaces.service;
 using System.Collections.ObjectModel;
@@ -8,12 +10,13 @@ using System.Globalization;
 
 namespace App.ViewModels.Trade.Tabs
 {
-    public partial class SaleViewModel : ObservableObject
+    public partial class SaleViewModel : ObservableObject, IRecipient<SignOutMessage>
     {
         private readonly IProductService _productService;
         private readonly ISaleService _saleService;
         private readonly IInventoryItemService _inventoryItemService;
         private readonly ILogger<SaleViewModel> _logger;
+        private readonly IMessenger _messenger;
 
         // Товары в чеке и результаты поиска.
         [ObservableProperty]
@@ -128,12 +131,16 @@ namespace App.ViewModels.Trade.Tabs
             IProductService productService,
             IInventoryItemService inventoryItemService,
             ISaleService saleService,
-            ILogger<SaleViewModel> logger)
+            ILogger<SaleViewModel> logger,
+            IMessenger messenger)
         {
             _productService = productService;
             _inventoryItemService = inventoryItemService;
             _saleService = saleService;
             _logger = logger;
+            _messenger = messenger;
+
+            _messenger.Register<SignOutMessage>(this);
 
             SaleItemModels.CollectionChanged += (_, _) =>
             {
@@ -142,6 +149,30 @@ namespace App.ViewModels.Trade.Tabs
                 UpdateSelectedProductInfo();
             };
 
+            StartCatalogQuery(string.Empty, false);
+        }
+
+        public void Receive(SignOutMessage message)
+        {
+            MainThread.BeginInvokeOnMainThread(ResetForSignOut);
+        }
+
+        private void ResetForSignOut()
+        {
+            // Не выбиваем данные из-под завершающейся продажи.
+            if (IsSaleInProgress)
+                return;
+
+            SaleItemModels.Clear();
+            PaidAmountText = string.Empty;
+            DonationAmountText = string.Empty;
+            Change = string.Empty;
+            SelectedSearchItem = null;
+            RequestedQuantityText = "1";
+            QuantityNotice = string.Empty;
+            ScanError = null;
+            SearchLine = string.Empty;
+            _stockByProductId.Clear();
             StartCatalogQuery(string.Empty, false);
         }
 
