@@ -12,5 +12,14 @@ namespace Services.Interfaces.service
         public Task<ProductDto> GetByIdAsync(Guid Id);
         Task<Product?> GetByBarcodeAsync(string barcode, CancellationToken ct = default);
         Task<IReadOnlyList<Product>> SearchAsync(string query, CancellationToken ct = default);
+
+        /// <summary>
+        /// Проверяет, занято ли название товара (без учёта регистра).
+        /// <paramref name="excludeProductId"/> нужен при редактировании товара.
+        /// </summary>
+        Task<bool> IsNameTakenAsync(
+            string name,
+            Guid? excludeProductId = null,
+            CancellationToken ct = default);
     }
 }

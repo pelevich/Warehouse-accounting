@@ -80,6 +80,13 @@ namespace App.ViewModels.Trade.Tabs
         private string requestedQuantityText = "1";
 
         [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(HasQuantityNotice))]
+        private string quantityNotice = string.Empty;
+
+        // Показываем, что количество было автоматически уменьшено до остатка.
+        public bool HasQuantityNotice => !string.IsNullOrWhiteSpace(QuantityNotice);
+
+        [ObservableProperty]
         private int availableQuantity;
 
         [ObservableProperty]
@@ -104,6 +111,9 @@ namespace App.ViewModels.Trade.Tabs
         private readonly Dictionary<object, int> _stockByProductId = new();
         private readonly SemaphoreSlim _productLookup = new(1);
         private int _pendingScans;
+
+        // Защита от повторного срабатывания при программном изменении количества.
+        private bool _isClampingQuantity;
 
         [ObservableProperty]
         private string? scanError;
@@ -434,22 +444,60 @@ namespace App.ViewModels.Trade.Tabs
 
         partial void OnSelectedSearchItemChanged(SearchItemModel? value)
         {
+            QuantityNotice = string.Empty;
             RequestedQuantityText = "1";
             UpdateSelectedProductInfo();
         }
 
         partial void OnRequestedQuantityTextChanged(string value)
         {
-            if (SelectedSearchItem is not null &&
-                int.TryParse(value, NumberStyles.Integer, CultureInfo.CurrentCulture, out int entered) &&
-                entered > AvailableQuantity)
+            // Это изменение сделали мы сами при ограничении количества.
+            if (_isClampingQuantity)
+                return;
+
+            if (SelectedSearchItem is null)
             {
-                // В поле нельзя оставить число больше доступного остатка.
-                RequestedQuantityText = AvailableQuantity.ToString(CultureInfo.CurrentCulture);
+                QuantityNotice = string.Empty;
+                UpdateSelectedProductInfo();
                 return;
             }
 
+            if (int.TryParse(value, NumberStyles.Integer, CultureInfo.CurrentCulture, out int entered) &&
+                entered > AvailableQuantity)
+            {
+                // В поле нельзя оставить число больше доступного остатка,
+                // но пользователь должен видеть, что значение изменилось.
+                ClampRequestedQuantityToAvailable(AvailableQuantity, entered);
+                UpdateSelectedProductInfo();
+                return;
+            }
+
+            QuantityNotice = string.Empty;
             UpdateSelectedProductInfo();
+        }
+
+        private void ClampRequestedQuantityToAvailable(int available, int? requested = null)
+        {
+            if (available > 0)
+            {
+                QuantityNotice = requested.HasValue && requested.Value > available
+                    ? $"На складе доступно только {available} шт. "
+                    : $"На складе доступно только {available} шт. ";
+            }
+            else
+            {
+                QuantityNotice = "Товара нет в наличии.";
+            }
+
+            _isClampingQuantity = true;
+            try
+            {
+                RequestedQuantityText = available.ToString(CultureInfo.CurrentCulture);
+            }
+            finally
+            {
+                _isClampingQuantity = false;
+            }
         }
 
         private void UpdateSelectedProductInfo()
@@ -477,8 +525,10 @@ namespace App.ViewModels.Trade.Tabs
 
             if (isValid && quantity > AvailableQuantity)
             {
-                RequestedQuantityText = AvailableQuantity.ToString(CultureInfo.CurrentCulture);
-                return;
+                int requested = quantity;
+                quantity = AvailableQuantity;
+                isValid = quantity > 0;
+                ClampRequestedQuantityToAvailable(AvailableQuantity, requested);
             }
 
             CanAddToCart = isValid && quantity <= AvailableQuantity;
@@ -572,6 +622,8 @@ namespace App.ViewModels.Trade.Tabs
             int remaining = Math.Max(0, GetStock(product) - inCart);
             if (quantity > remaining) return;
 
+            QuantityNotice = string.Empty;
+
             if (existing is not null)
             {
                 existing.Quantity += quantity;
@@ -612,6 +664,7 @@ namespace App.ViewModels.Trade.Tabs
         {
             if (!CanIncrementCartItem(item) || item is null) return;
 
+            QuantityNotice = string.Empty;
             item.Quantity += 1;
             RecalculateCartTotal();
             UpdateSelectedProductInfo();
@@ -623,6 +676,7 @@ namespace App.ViewModels.Trade.Tabs
             if (item is null || !SaleItemModels.Contains(item)) return;
             if (GetCartQuantity(item) <= 1) return;
 
+            QuantityNotice = string.Empty;
             item.Quantity -= 1;
             RecalculateCartTotal();
             UpdateSelectedProductInfo();
@@ -632,6 +686,7 @@ namespace App.ViewModels.Trade.Tabs
         private void RemoveCartItem(SaleItemModel? item)
         {
             if (item is null) return;
+            QuantityNotice = string.Empty;
             SaleItemModels.Remove(item);
         }
 

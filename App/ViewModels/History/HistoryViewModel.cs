@@ -30,6 +30,13 @@ public partial class HistoryViewModel : ObservableObject
     [ObservableProperty]
     private bool isShiftsSelected;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsHistoryTabsVisible))]
+    private bool isEmployeesSelected;
+
+    // Вкладки истории скрываются, когда открыт список сотрудников.
+    public bool IsHistoryTabsVisible => !IsEmployeesSelected;
+
     public HistoryViewModel(
         SalesHistoryView salesHistory,
         ReceiptsHistoryView receiptsHistory,
@@ -52,6 +59,7 @@ public partial class HistoryViewModel : ObservableObject
             return;
 
         _currentTab = tab;
+        IsEmployeesSelected = false;
         IsSalesSelected = tab == 0;
         IsReceiptsSelected = tab == 1;
         IsShiftsSelected = tab == 2;
@@ -91,13 +99,17 @@ public partial class HistoryViewModel : ObservableObject
     // Как в исходном HistoryPage: управление сменой осталось на странице склада.
 
     [RelayCommand]
-    private void ShowEmployees()
+    private async Task ShowEmployees()
     {
         _currentTab = -1;
         IsSalesSelected = false;
         IsReceiptsSelected = false;
         IsShiftsSelected = false;
+        IsEmployeesSelected = true;
         CurrentView = _employeesView;
+
+        // Список должен быть актуальным сразу при открытии вкладки.
+        await _employeesView.OnAppearingAsync();
     }
 
     [RelayCommand]

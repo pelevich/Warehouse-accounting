@@ -271,7 +271,20 @@
                     <Label Text="Количество" />
                     <Entry Text="{Binding RequestedQuantityText, Mode=TwoWay}"
                            Keyboard="Numeric"
-                           Placeholder="1" />
+                           Placeholder="1">
+                        <Entry.Triggers>
+                            <DataTrigger TargetType="Entry"
+                                         Binding="{Binding HasQuantityNotice}"
+                                         Value="True">
+                                <Setter Property="TextColor" Value="#E5B96B" />
+                            </DataTrigger>
+                        </Entry.Triggers>
+                    </Entry>
+                    <Label Text="{Binding QuantityNotice}"
+                           IsVisible="{Binding HasQuantityNotice}"
+                           TextColor="#E5B96B"
+                           FontSize="12"
+                           LineBreakMode="WordWrap" />
                 </VerticalStackLayout>
             </Grid>
 

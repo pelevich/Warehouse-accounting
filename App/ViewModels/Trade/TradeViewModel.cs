@@ -22,6 +22,12 @@ namespace App.ViewModels
         [ObservableProperty]
         public View currentView;
 
+        [ObservableProperty]
+        private bool isSaleSelected = true;
+
+        [ObservableProperty]
+        private bool isEmployeesSelected;
+
 
         public TradeViewModel(SaleView saleView,
             ISessionService session,
@@ -96,9 +102,22 @@ namespace App.ViewModels
             await Shell.Current.GoToAsync($"//{nameof(HistoryPage)}");
 
         [RelayCommand]
+        private void ShowSale()
+        {
+            CurrentView = _saleView;
+            IsSaleSelected = true;
+            IsEmployeesSelected = false;
+        }
+
+        [RelayCommand]
         private async Task ShowEmployees()
         {
             CurrentView = _employeesView;
+            IsSaleSelected = false;
+            IsEmployeesSelected = true;
+
+            // Список должен быть актуальным сразу при открытии вкладки.
+            await _employeesView.OnAppearingAsync();
         }
 
         //[RelayCommand]

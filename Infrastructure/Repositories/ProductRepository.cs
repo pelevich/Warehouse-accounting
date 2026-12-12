@@ -66,5 +66,33 @@ namespace Infrastructure.Repositories
                 .OrderBy(p => p.Name)
                 .Take(20).ToListAsync(ct);
         }
+
+        public async Task<bool> ExistsByNameAsync(
+            string name,
+            Guid? excludeId = null,
+            CancellationToken ct = default)
+        {
+            var normalized = name.Trim();
+
+            if (normalized.Length == 0)
+                return false;
+
+            // Встроенные коллации SQLite (NOCASE) не учитывают регистр только
+            // для латиницы, поэтому кириллицу сравниваем в памяти.
+            IQueryable<Product> query = _context.Products.AsNoTracking();
+
+            if (excludeId.HasValue)
+                query = query.Where(p => p.Id != excludeId.Value);
+
+            var existingNames = await query
+                .Select(p => p.Name)
+                .ToListAsync(ct);
+
+            return existingNames.Any(existing =>
+                string.Equals(
+                    existing?.Trim(),
+                    normalized,
+                    StringComparison.OrdinalIgnoreCase));
+        }
     }
 }

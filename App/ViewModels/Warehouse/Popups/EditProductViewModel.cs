@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Services.DTOs;
+using Services.Exceptions;
 using Services.Interfaces.service;
 using System.Diagnostics;
 
@@ -54,6 +55,8 @@ namespace App.ViewModels.Popups
             _messenger = messenger;
         }
 
+        partial void OnNameChanged(string value) => NameError = null;
+
         public void Load(CatalogItemModel item)
         {
             id = item.Id;
@@ -94,12 +97,7 @@ namespace App.ViewModels.Popups
                 hasErrors = true;
             }
 
-            // Проверка описания
-            if (string.IsNullOrWhiteSpace(Description))
-            {
-                DescriptionError = "Обязательное поле";
-                hasErrors = true;
-            }
+            // Описание товара необязательно.
 
             // Проверка цены
             if (string.IsNullOrWhiteSpace(Price))
@@ -146,19 +144,37 @@ namespace App.ViewModels.Popups
             if (hasErrors)
                 return;
 
+            string trimmedName = Name.Trim();
+
+            // Нельзя переименовать товар в уже существующее название
+            // (регистр не важен).
+            if (await _productService.IsNameTakenAsync(trimmedName, id))
+            {
+                NameError = "Товар с таким названием уже существует";
+                return;
+            }
+
             // Преобразуем цену независимо от остальных проверок
             decimal priceDecimal = decimal.Parse(Price);
 
             var product = new ProductDto
             {
                 Id = id,
-                Name = Name.Trim(),
+                Name = trimmedName,
                 Price = priceDecimal,
                 Barcode = Barcode.Trim(),
-                Description = Description.Trim()
+                Description = Description?.Trim() ?? string.Empty
             };
 
-            await _productService.UpdateProductAsync(product);
+            try
+            {
+                await _productService.UpdateProductAsync(product);
+            }
+            catch (DuplicateProductNameException)
+            {
+                NameError = "Товар с таким названием уже существует";
+                return;
+            }
 
             // Уведомляем каталог об изменении товара
             _messenger.Send(new ProductAddedMessage(product));

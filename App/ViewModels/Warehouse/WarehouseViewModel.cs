@@ -31,6 +31,14 @@ namespace App.ViewModels
         [ObservableProperty]
         private bool isReceiptSelected;
 
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(IsWarehouseTabsVisible))]
+        private bool isEmployeesSelected;
+
+        // Когда открыт список сотрудников, вкладки склада скрываем:
+        // они относятся к другой части раздела.
+        public bool IsWarehouseTabsVisible => !IsEmployeesSelected;
+
         public WarehouseViewModel(
             CatalogView catalogView,
             StockView stockView,
@@ -60,6 +68,7 @@ namespace App.ViewModels
             IsCatalogSelected = index == 0;
             IsStockSelected = index == 1;
             IsReceiptSelected = index == 2;
+            IsEmployeesSelected = index == 3;
         }
 
         [RelayCommand]
@@ -150,6 +159,9 @@ namespace App.ViewModels
         {
             CurrentView = _employeesView;
             SetActiveTab(3);
+
+            // Список должен быть актуальным сразу при открытии вкладки.
+            await _employeesView.OnAppearingAsync();
         }
 
         //[RelayCommand]

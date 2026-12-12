@@ -13,8 +13,29 @@
                     <Label Text="Складской учет" TextColor="White" FontSize="20"
                            FontAttributes="Bold" HorizontalOptions="Center" Margin="0,20,0,30" />
                     <Button Text="📦 Склад" Command="{Binding WarehousePageCommand}" BackgroundColor="#34495E" TextColor="White" FontSize="16" HeightRequest="50" CornerRadius="8" HorizontalOptions="Fill" />
-                    <Button Text="💰 Продажа" BackgroundColor="#493E59" TextColor="#E3D4FF" FontAttributes="Bold" FontSize="16" HeightRequest="50" CornerRadius="8" HorizontalOptions="Fill" />
-                    <Button Text="👥 Сотрудники" Command="{Binding ShowEmployeesCommand}" IsVisible="{Binding Session.IsAdmin}" BackgroundColor="#34495E" TextColor="White" FontSize="16" HeightRequest="50" CornerRadius="8" HorizontalOptions="Fill" />
+                    <Button Text="💰 Продажа"
+                            Command="{Binding ShowSaleCommand}"
+                            BackgroundColor="#34495E" TextColor="White" FontSize="16" HeightRequest="50" CornerRadius="8" HorizontalOptions="Fill">
+                        <Button.Triggers>
+                            <DataTrigger TargetType="Button" Binding="{Binding IsSaleSelected}" Value="True">
+                                <Setter Property="BackgroundColor" Value="#493E59" />
+                                <Setter Property="TextColor" Value="#E3D4FF" />
+                                <Setter Property="FontAttributes" Value="Bold" />
+                            </DataTrigger>
+                        </Button.Triggers>
+                    </Button>
+                    <Button Text="👥 Сотрудники"
+                            Command="{Binding ShowEmployeesCommand}"
+                            IsVisible="{Binding Session.IsAdmin}"
+                            BackgroundColor="#34495E" TextColor="White" FontSize="16" HeightRequest="50" CornerRadius="8" HorizontalOptions="Fill">
+                        <Button.Triggers>
+                            <DataTrigger TargetType="Button" Binding="{Binding IsEmployeesSelected}" Value="True">
+                                <Setter Property="BackgroundColor" Value="#493E59" />
+                                <Setter Property="TextColor" Value="#E3D4FF" />
+                                <Setter Property="FontAttributes" Value="Bold" />
+                            </DataTrigger>
+                        </Button.Triggers>
+                    </Button>
                     <Button Text="◷  История" Command="{Binding HistoryPageCommand}" BackgroundColor="#34495E" TextColor="White" FontSize="16" HeightRequest="50" CornerRadius="8" HorizontalOptions="Fill" />
                 </VerticalStackLayout>
                 <Button Grid.Row="2" Text="Закрыть смену" Command="{Binding ManageShiftCommand}"

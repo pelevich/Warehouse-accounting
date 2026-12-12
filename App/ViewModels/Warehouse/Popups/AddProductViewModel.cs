@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Services.DTOs;
+using Services.Exceptions;
 using Services.Interfaces.service;
 using System.Globalization;
 
@@ -54,6 +55,8 @@ namespace App.ViewModels.Popups
             _messenger = messenger;
         }
 
+        partial void OnNameChanged(string value) => NameError = null;
+
         public async Task InitializeAsync()
         {
             Barcode = await _barcodeService.GenerateBarcodeNumber();
@@ -89,12 +92,7 @@ namespace App.ViewModels.Popups
                 hasErrors = true;
             }
 
-            // Описание товара.
-            if (string.IsNullOrWhiteSpace(Description))
-            {
-                DescriptionError = "Обязательное поле";
-                hasErrors = true;
-            }
+            // Описание товара необязательно.
 
             // Цена товара.
             decimal parsedPrice = 0;
@@ -157,13 +155,23 @@ namespace App.ViewModels.Popups
             if (hasErrors)
                 return;
 
+            string trimmedName = Name.Trim();
+
+            // Название должно быть уникальным без учёта регистра
+            // (Свеча = свЕча = СВЕЧА).
+            if (await _productService.IsNameTakenAsync(trimmedName))
+            {
+                NameError = "Товар с таким названием уже существует";
+                return;
+            }
+
             var product = new ProductDto
             {
                 Id = Guid.NewGuid(),
-                Name = Name.Trim(),
+                Name = trimmedName,
                 Price = parsedPrice,
                 Barcode = trimmedBarcode,
-                Description = Description.Trim()
+                Description = Description?.Trim() ?? string.Empty
             };
 
             // Получаем основной каталог.
@@ -175,9 +183,17 @@ namespace App.ViewModels.Popups
                     "Основной каталог не найден.");
 
             // Сохраняем товар.
-            await _productService.AddProductAsync(
-                product,
-                catalog.Id.Value);
+            try
+            {
+                await _productService.AddProductAsync(
+                    product,
+                    catalog.Id.Value);
+            }
+            catch (DuplicateProductNameException)
+            {
+                NameError = "Товар с таким названием уже существует";
+                return;
+            }
 
             // Уведомляем интерфейс об изменении каталога.
             _messenger.Send(new ProductAddedMessage(product));

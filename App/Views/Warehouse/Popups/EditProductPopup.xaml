@@ -140,7 +140,7 @@
 
             <!-- Описание -->
             <VerticalStackLayout Grid.Row="4" Spacing="5">
-                <Label Text="Описание"
+                <Label Text="Описание (необязательно)"
                        FontSize="13" FontAttributes="Bold" TextColor="#354C3E" />
                 <Border BackgroundColor="White" Stroke="#DCE5DF"
                         StrokeThickness="1" StrokeShape="RoundRectangle 12"

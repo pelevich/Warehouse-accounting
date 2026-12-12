@@ -1,5 +1,6 @@
 ﻿using Domain.Entities;
 using Services.DTOs;
+using Services.Exceptions;
 using Services.Interfaces.repository;
 using Services.Interfaces.service;
 using Microsoft.Extensions.Logging;
@@ -26,13 +27,24 @@ namespace Services.service
                 throw ex;
             }
 
+            var name = dto.Name?.Trim();
+
+            if (string.IsNullOrWhiteSpace(name))
+                throw new ArgumentException(
+                    "Не указано название товара.", nameof(dto));
+
+            // Название товара должно быть уникальным без учёта регистра.
+            if (await _unitOfWork.ProductRepository.ExistsByNameAsync(name))
+                throw new DuplicateProductNameException(name);
+
             var file = new Product
             {
                 Id = dto.Id.Value,
-                Name = dto.Name,
+                Name = name,
                 Barcode = dto.Barcode,
                 Price = dto.Price.Value,
-                Description = dto.Description,
+                // Описание необязательно: пустое значение сохраняем как "".
+                Description = dto.Description?.Trim() ?? string.Empty,
                 CatalogId = CatalogId
             };
 
@@ -64,13 +76,26 @@ namespace Services.service
                 throw ex;
             }
 
+            var newProduct = await _unitOfWork.ProductRepository.GetByIdAsync(dto.Id.Value)
+                ?? throw new InvalidOperationException("Товар не найден.");
+
+            var name = dto.Name?.Trim();
+
+            // Нельзя переименовать товар в название, которое уже занято
+            // другим товаром (регистр не важен).
+            if (!string.IsNullOrWhiteSpace(name) &&
+                !string.Equals(newProduct.Name, name, StringComparison.OrdinalIgnoreCase) &&
+                await _unitOfWork.ProductRepository.ExistsByNameAsync(name, dto.Id.Value))
+            {
+                throw new DuplicateProductNameException(name);
+            }
+
             await _unitOfWork.BeginTransactionAsync();
 
-            var newProduct= await _unitOfWork.ProductRepository.GetByIdAsync(dto.Id.Value);
-            newProduct.Name = dto.Name ?? newProduct.Name;
+            newProduct.Name = name ?? newProduct.Name;
             newProduct.Barcode = dto.Barcode ?? newProduct.Barcode;
             newProduct.Price = dto.Price ?? newProduct.Price;
-            newProduct.Description = dto.Description ?? newProduct.Description;
+            newProduct.Description = dto.Description?.Trim() ?? newProduct.Description;
 
             await _unitOfWork.ProductRepository.Update(newProduct);
             await _unitOfWork.CommitAsync();
@@ -116,6 +141,18 @@ namespace Services.service
 
         public Task<Product?> GetByBarcodeAsync(string barcode, CancellationToken ct = default)
             => _unitOfWork.ProductRepository.GetByBarcodeAsync(barcode.Trim(), ct);
+
+        public Task<bool> IsNameTakenAsync(
+            string name,
+            Guid? excludeProductId = null,
+            CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                return Task.FromResult(false);
+
+            return _unitOfWork.ProductRepository.ExistsByNameAsync(
+                name.Trim(), excludeProductId, ct);
+        }
 
         public async Task<IReadOnlyList<Product>> SearchAsync(string query, CancellationToken ct = default)
         {
